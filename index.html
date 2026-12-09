@@ -656,9 +656,16 @@ function knockTree(i, vx, vz) {
   const g = new THREE.Group(); g.position.set(x, y, z);
   const tr = new THREE.Mesh(TREE.trunkG, TREE.trunkM); tr.scale.setScalar(sc); tr.position.y = 1.5 * sc; g.add(tr);
   const cr = new THREE.Mesh(TREE.crownG, TREE.mats[kind]); cr.scale.set(sc * wide, sc * tall, sc * wide); cr.position.y = 4.1 * sc; g.add(cr);
-  const l = Math.hypot(vx, vz) || 1;
-  TREE.fallen.push({ g, axis: new THREE.Vector3(vz / l, 0, -vx / l), a: 0, life: 25 }); scene.add(g);
-  audio.pop();
+  // it topples forward and to one side, so you see it go down beside the car
+  const side = Math.random() < .5 ? 1 : -1, ang = Math.atan2(vx, vz) + side * (.6 + Math.random() * .4), fx = Math.sin(ang), fz = Math.cos(ang);
+  TREE.fallen.push({ g, axis: new THREE.Vector3(fz, 0, -fx), a: 0, life: 30 }); scene.add(g);
+  // a burst of leaves in the crown's colour
+  const N = 60, pos = new Float32Array(N * 3), vel = [];
+  for (let i = 0; i < N; i++) { pos.set([x + (Math.random() - .5) * 3, y + 4 * sc + (Math.random() - .5) * 2, z + (Math.random() - .5) * 3], i * 3); vel.push((Math.random() - .5) * 8 + vx * .3, Math.random() * 6 + 2, (Math.random() - .5) * 8 + vz * .3); }
+  const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(pg, new THREE.PointsMaterial({ color: TREE.mats[kind].color, size: .45, map: SPARK, alphaTest: .05, transparent: true, depthWrite: false }));
+  scene.add(pts); fw.push({ pts, vel, age: 0 });
+  audio.crunch(10); setTimeout(() => audio.pop(), 450); // crack, then the thud of the trunk
 }
 function treeHits() { // after the car moved
   if (mode !== 'car') return;
@@ -667,14 +674,14 @@ function treeHits() { // after the car moved
     const t = trees[k]; if (t.down) continue;
     const dx = car.x - t[0], dz = car.z - t[1], d = Math.hypot(dx, dz), R = 1.6 + .3 * t[2];
     if (d >= R) continue;
-    if (sp > 1.5) { dent(car.m, t[0], t[1], dx / Math.max(d, .01), dz / Math.max(d, .01), sp * .5); knockTree(k, car.vx, car.vz); car.vx *= .85; car.vz *= .85; treeFine(sp); }
+    if (sp > 1.5) { dent(car.m, t[0], t[1], dx / Math.max(d, .01), dz / Math.max(d, .01), sp * .5); knockTree(k, car.vx, car.vz); car.vx *= .6; car.vz *= .6; treeFine(sp); } // the trunk takes a good part of your speed
     else if (d > 1e-3) { car.x += dx / d * (R - d); car.z += dz / d * (R - d); car.vx *= .3; car.vz *= .3; } // too slow: it just stops you
   }
 }
 function fallTrees(dt) {
   for (let k = TREE.fallen.length - 1; k >= 0; k--) {
     const f = TREE.fallen[k];
-    if (f.a < 1.45) { f.v = (f.v || .4) + dt * 3.2; f.a = Math.min(1.45, f.a + f.v * dt); f.g.quaternion.setFromAxisAngle(f.axis, f.a); }
+    if (f.a < 1.45) { f.v = (f.v || .8) + dt * 5; f.a = Math.min(1.45, f.a + f.v * dt); f.g.quaternion.setFromAxisAngle(f.axis, f.a); }
     if ((f.life -= dt) < 0) { scene.remove(f.g); TREE.fallen.splice(k, 1); }
   }
 }
